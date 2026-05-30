@@ -1,4 +1,3 @@
-
 import os
 from openai import OpenAI
 
@@ -6,7 +5,7 @@ from openai import OpenAI
 class LLM:
     def __init__(self):
         self.client = OpenAI(
-            api_key=os.getenv("gsk_T8rQrtidnXqZO5HJHlJcWGdyb3FYZkhwe8oKfWUn3cCPOYWDNv"),
+            api_key=os.getenv("GROQ_API_KEY"),
             base_url="https://api.groq.com/openai/v1"
         )
 

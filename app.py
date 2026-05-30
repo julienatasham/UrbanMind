@@ -1,106 +1,119 @@
-# app.py
-
 import streamlit as st
-from engine.chat import build_intelligence
+import pandas as pd
+import time
+from datetime import datetime
 
-st.set_page_config(page_title="UrbanMind", layout="centered")
+from engine.city_model import CityModel
 
-st.title("🌆 UrbanMind City Intelligence Engine")
+# ----------------------------
+# CONFIG
+# ----------------------------
+st.set_page_config(
+    page_title="UrbanMind | Nairobi Traffic Intelligence",
+    layout="wide"
+)
 
+model = CityModel()
 
-# -------------------------
-# SESSION STATE
-# -------------------------
-if "chat" not in st.session_state:
-    st.session_state.chat = []
+# ----------------------------
+# CLEAN HEADER
+# ----------------------------
+st.title("UrbanMind Traffic Intelligence System")
+st.caption("Nairobi City Traffic Simulation & Road Network Analytics")
 
+st.divider()
 
-# -------------------------
-# INPUT
-# -------------------------
-user_input = st.text_input("Ask about Nairobi traffic, weather, transport...")
+# ----------------------------
+# SIDEBAR CONTROLS
+# ----------------------------
+with st.sidebar:
+    st.header("Simulation Controls")
 
-if user_input:
+    hour = st.slider("Hour of Day", 0, 23, datetime.now().hour)
+    weather = st.selectbox(
+        "Weather Condition",
+        ["clear", "drizzle", "rain", "heavy_rain"]
+    )
 
-    response = build_intelligence(user_input)
+    live_mode = st.toggle("Live Simulation Mode")
 
-    st.session_state.chat.append((user_input, response))
+# ----------------------------
+# CORE DATA FETCH
+# ----------------------------
+def get_data(h):
+    return model.predict(h, weather)
 
+# ----------------------------
+# MAIN RENDER FUNCTION
+# ----------------------------
+def render(data):
 
-# -------------------------
-# DISPLAY CHAT
-# -------------------------
-for user, bot in reversed(st.session_state.chat):
+    # ------------------------
+    # TOP METRICS
+    # ------------------------
+    col1, col2, col3 = st.columns(3)
 
-    st.markdown("### 🧑 You")
-    st.write(user)
+    col1.metric("City Congestion Index", f"{data['city_score']:.2f}")
+    col2.metric("Traffic State", data["state"])
+    col3.metric("Weather", data["weather"])
 
-    st.markdown("### 🌆 UrbanMind")
+    st.divider()
 
-    st.code(bot)
+    # ------------------------
+    # ROAD NETWORK VIEW
+    # ------------------------
+    st.subheader("Road Network Congestion Analysis")
 
+    df = pd.DataFrame(
+        list(data["roads"].items()),
+        columns=["Road", "Congestion"]
+    ).sort_values("Congestion", ascending=False)
 
-# -------------------------
-# INTELLIGENCE PARSER (FIXED)
-# -------------------------
-def parse_response(text: str):
+    st.bar_chart(df.set_index("Road"))
 
-    fact, model, prediction, unknown = "", "", "", ""
+    st.divider()
 
-    section = None
+    # ------------------------
+    # SYSTEM INTERPRETATION
+    # ------------------------
+    st.subheader("System Status Report")
 
-    for line in text.split("\n"):
+    if data["city_score"] >= 0.8:
+        st.error("High congestion detected across Nairobi arterial routes.")
+    elif data["city_score"] >= 0.55:
+        st.warning("Moderate congestion detected in key corridors.")
+    else:
+        st.success("Traffic flow remains stable across the network.")
 
-        line = line.strip()
+    # ------------------------
+    # KEY CORRIDORS
+    # ------------------------
+    st.subheader("Key Corridor Breakdown")
 
-        if line.startswith("FACT:"):
-            section = "fact"
-            continue
+    key_roads = ["Waiyaki Way", "Uhuru Highway", "Thika Road", "Mombasa Road"]
 
-        if line.startswith("MODEL:"):
-            section = "model"
-            continue
+    for road in key_roads:
+        if road in data["roads"]:
+            st.write(f"**{road}**: {data['roads'][road]}")
 
-        if line.startswith("PREDICTION:"):
-            section = "prediction"
-            continue
+    # ------------------------
+    # FOOTER
+    # ------------------------
+    st.caption(f"Last updated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
 
-        if line.startswith("UNKNOWN:"):
-            section = "unknown"
-            continue
+# ----------------------------
+# LIVE MODE
+# ----------------------------
+if live_mode:
+    placeholder = st.empty()
 
-        if section == "fact":
-            fact += line + "\n"
-        elif section == "model":
-            model += line + "\n"
-        elif section == "prediction":
-            prediction += line + "\n"
-        elif section == "unknown":
-            unknown += line + "\n"
+    for h in range(24):
+        data = get_data(h)
 
-    return fact.strip(), model.strip(), prediction.strip(), unknown.strip()
+        with placeholder.container():
+            render(data)
 
-
-# -------------------------
-# LATEST REPORT PANEL
-# -------------------------
-if st.session_state.chat:
-
-    latest_user, latest_bot = st.session_state.chat[-1]
-
-    st.markdown("---")
-    st.markdown("## 🚦 Latest City Intelligence Report")
-
-    fact, model, prediction, unknown = parse_response(latest_bot)
-
-    st.markdown("### 📌 FACT")
-    st.write(fact)
-
-    st.markdown("### 🧠 MODEL")
-    st.write(model)
-
-    st.markdown("### 🔮 PREDICTION")
-    st.write(prediction)
-
-    st.markdown("### ⚠️ UNKNOWN")
-    st.write(unknown)
+        time.sleep(0.8)
+else:
+    data = get_data(hour)
+    render(data)

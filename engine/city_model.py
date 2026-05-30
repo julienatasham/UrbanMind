@@ -1,78 +1,129 @@
-# engine/city_model.py
-
+import random
 from datetime import datetime
 
 
-class CityIntelligenceModel:
+class CityModel:
     """
-    Deterministic predictive model for Nairobi traffic + weather inference.
-    This is NOT ML yet — it's a structured intelligence engine.
+    Nairobi City Traffic Simulation Engine
+
+    PURPOSE:
+    - Compute traffic state ONLY
+    - No explanations
+    - No narrative
+    - No forecasting text
+
+    OUTPUT:
+    - Structured numeric + categorical data
     """
 
-    def predict(self, text: str) -> dict:
+    def __init__(self):
+        # Nairobi peak structure
+        self.peaks = {
+            "morning": (6, 10),
+            "evening": (16, 19)
+        }
 
-        text = text.lower()
-        hour = datetime.now().hour
+        # Road baseline congestion tendencies
+        self.roads = {
+            "Waiyaki Way": 0.70,
+            "Uhuru Highway": 0.78,
+            "Thika Road": 0.85,
+            "Mombasa Road": 0.88,
+            "Ngong Road": 0.72,
+            "Jogoo Road": 0.68,
+            "CBD Core": 0.80
+        }
 
-        # -------------------------
-        # 🌆 TRAFFIC MODEL
-        # -------------------------
+    # ----------------------------
+    # TIME STATE CLASSIFICATION
+    # ----------------------------
+    def time_state(self, hour: int) -> str:
+        if self.peaks["morning"][0] <= hour <= self.peaks["morning"][1]:
+            return "MORNING_PEAK"
 
-        if 7 <= hour <= 10:
-            traffic = 85
-            phase = "morning_peak"
+        if self.peaks["evening"][0] <= hour <= self.peaks["evening"][1]:
+            return "EVENING_PEAK"
 
-        elif 16 <= hour <= 19:
-            traffic = 90
-            phase = "evening_peak"
+        if 10 < hour < 16:
+            return "MIDDAY"
 
-        elif 11 <= hour <= 15:
-            traffic = 55
-            phase = "midday_flow"
+        return "NIGHT"
 
-        else:
-            traffic = 30
-            phase = "night_low"
+    # ----------------------------
+    # GLOBAL MULTIPLIER
+    # ----------------------------
+    def time_multiplier(self, state: str) -> float:
+        return {
+            "MORNING_PEAK": 1.00,
+            "EVENING_PEAK": 1.05,
+            "MIDDAY": 0.60,
+            "NIGHT": 0.30
+        }[state]
 
-        # zone boost
-        if "cbd" in text:
-            traffic += 5
-        if "waiyaki" in text:
-            traffic += 7
-        if "thika" in text:
-            traffic += 6
+    # ----------------------------
+    # WEATHER IMPACT
+    # ----------------------------
+    def weather_multiplier(self, weather: str) -> float:
+        return {
+            "clear": 1.00,
+            "drizzle": 1.10,
+            "rain": 1.25,
+            "heavy_rain": 1.45
+        }.get(weather, 1.00)
 
-        traffic = min(100, traffic)
+    # ----------------------------
+    # NOISE (REALISM LAYER)
+    # ----------------------------
+    def noise(self) -> float:
+        return random.uniform(-0.06, 0.06)
 
-        # -------------------------
-        # 🌧 WEATHER MODEL (simple heuristic)
-        # -------------------------
+    # ----------------------------
+    # ROAD SCORE ENGINE
+    # ----------------------------
+    def road_score(self, base: float, multiplier: float) -> float:
+        score = base * multiplier + self.noise()
+        return max(0.05, min(1.0, score))
 
-        if "rain" in text or "raining" in text:
-            rain = 0.7
-        elif hour >= 18 or hour <= 6:
-            rain = 0.3  # higher uncertainty at night
-        else:
-            rain = 0.2
+    # ----------------------------
+    # LABEL SYSTEM
+    # ----------------------------
+    def label(self, score: float) -> str:
+        if score >= 0.80:
+            return "HIGH"
+        if score >= 0.55:
+            return "MODERATE"
+        return "LOW"
 
-        # -------------------------
-        # 🧠 INTELLIGENCE OUTPUT
-        # -------------------------
+    # ----------------------------
+    # MAIN ENTRY POINT
+    # ----------------------------
+    def predict(self, hour: int = None, weather: str = "clear") -> dict:
+        """
+        RETURNS PURE STRUCTURED DATA ONLY
+        """
 
-        fact = f"Nairobi follows predictable congestion cycles based on commuter peaks."
+        if hour is None:
+            hour = datetime.now().hour
 
-        model = f"Detected phase: {phase}. Zone-adjusted mobility pressure applied."
+        state = self.time_state(hour)
 
-        prediction = (
-            f"Traffic score ~{traffic}/100. "
-            f"Expected conditions: {'high congestion' if traffic > 70 else 'moderate to low flow'}."
-        )
+        multiplier = self.time_multiplier(state) * self.weather_multiplier(weather)
+
+        road_states = {}
+        total = 0
+
+        for road, base in self.roads.items():
+            score = self.road_score(base, multiplier)
+            road_states[road] = round(score, 2)
+            total += score
+
+        avg = total / len(self.roads)
 
         return {
-            "fact": fact,
-            "model": model,
-            "prediction": prediction,
-            "traffic_score": traffic,
-            "rain_probability": round(rain, 2),
-            "phase": phase
+            "hour": hour,
+            "state": state,
+            "weather": weather,
+            "city_score": round(avg, 2),
+            "label": self.label(avg),
+            "roads": road_states
         }
